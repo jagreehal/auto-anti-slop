@@ -2,7 +2,7 @@
 
 This directory holds the anti-slop rules, except the opt-in Effect rules. See `LICENSE`.
 
-`no-export-all` and `no-exposed-mutable-field` live in `../rules`. `index.js` registers them here to share the `anti-slop/` prefix.
+Rules that aren't from anti-slop, such as `no-export-all`, live in `../rules`. `index.js` registers them here to share the `anti-slop/` prefix.
 
 Each rule's anti-slop tests (`*.test.js`) are ported beside it and run with vitest. They're not published.
 

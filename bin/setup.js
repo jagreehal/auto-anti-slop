@@ -7,6 +7,7 @@
 // Cursor, an AGENTS.md section, and the migration skill. Run from the project root. Keeps
 // existing files and settings. When it creates the config, it records the project's current
 // findings in oxlint-suppressions.json, unless that file exists. --baseline records them again.
+// --integrity changes nothing: it fails if the branch weakens its own lint checks.
 
 import { execFile, spawn, spawnSync } from 'node:child_process';
 import {
@@ -31,6 +32,7 @@ import {
   parseReport,
   publishBaseline,
 } from '../hooks/baseline.mjs';
+import { checkIntegrity, configs } from '../hooks/integrity.mjs';
 import preset from '../index.js';
 
 const { name } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
@@ -83,10 +85,28 @@ for (const signal of ['SIGHUP', 'SIGINT', 'SIGTERM']) {
 }
 
 // Oxlint errors when one directory has two of these, so never add a second.
-const configs = ['.oxlintrc.json', '.oxlintrc.jsonc', 'oxlint.config.ts', 'oxlint.config.mts'];
 const findConfig = () => configs.find((file) => existsSync(file));
 
 const oxlint = fileURLToPath(new URL('bin/oxlint', import.meta.resolve('oxlint/package.json')));
+
+if (process.argv.includes('--integrity')) {
+  const at = process.argv.indexOf('--base');
+
+  try {
+    const weakened = checkIntegrity(oxlint, at === -1 ? undefined : (process.argv[at + 1] ?? ''));
+
+    if (weakened.length > 0) {
+      console.error(`This branch weakens its lint checks:\n\n${weakened.join('\n')}`);
+      process.exit(1);
+    }
+
+    console.log("This branch doesn't weaken its lint checks.");
+    process.exit(0);
+  } catch (error) {
+    console.error(error.message);
+    process.exit(2);
+  }
+}
 
 const configModules = import.meta.resolve('../hooks/config-modules.mjs');
 
@@ -472,9 +492,10 @@ if (agents.includes(heading)) {
 
 When you finish a turn, a hook lints the files you changed with Oxlint and sends back any
 errors. Fix the code; don't disable the rule or add an \`oxlint-disable\` comment unless the
-user agrees. \`npx oxlint --fix <file>\` applies autofixes. Each rule is explained, with a fix,
-in \`node_modules/${name}/docs/rules/\`. \`oxlint-suppressions.json\`, if present, records
-existing findings: never run \`oxlint --suppress-all\` to hide new ones.
+user agrees, and then give the reason after \` -- \`. \`npx oxlint --fix <file>\` applies
+autofixes. Each rule is explained, with a fix, in \`node_modules/${name}/docs/rules/\`.
+\`oxlint-suppressions.json\`, if present, records existing findings: never run
+\`oxlint --suppress-all\` to hide new ones.
 
 Fix structural errors (import cycles, exposed fields, long or complex code) from
 first principles; don't move code around to silence them. Cycles: which module belongs at

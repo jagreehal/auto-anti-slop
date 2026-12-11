@@ -103,10 +103,40 @@ See [Existing projects](#existing-projects) for how the baseline works.
 ## The agent hook
 
 When the agent finishes a turn, the hook lints the JavaScript and TypeScript
-files that `git status` shows as changed. If Oxlint reports errors, the hook
-sends them to the agent, which fixes the code. The agent gets one retry: if
+files changed since the branch left `origin`'s default branch, or a local `main`
+or `master`. Without one of those, it lints uncommitted changes. If Oxlint
+reports errors, the hook sends them to the agent, which fixes the code. The agent gets one retry: if
 errors remain, the hook logs them and lets the agent stop. Claude Code and
 Codex show that log in the hook output; Cursor writes it to its hooks log.
+
+## Keep checks strict in CI
+
+Run the integrity check on pull requests to catch a branch that loosens its own
+lint rules:
+
+```yaml
+- uses: actions/checkout@v4
+  with:
+    fetch-depth: 0 # the check needs the branch's history
+# ...install dependencies, then:
+- run: npx auto-anti-slop --integrity
+```
+
+It compares the working tree with the commit where the branch left the default
+branch, or the branch you name with `--base`. It fails if the branch:
+
+- turns a rule off, lowers it to a warning or raises its limit, for the project
+  or for any file;
+- adds an `ignorePatterns` entry or stops linting a file;
+- turns off type-aware rules or removes a config;
+- records more findings in `oxlint-suppressions.json` for a rule that was on;
+- adds an `oxlint-disable` or `eslint-disable` comment without a reason after
+  `--`, as in `// oxlint-disable-next-line no-eval -- runs trusted input`.
+
+It exits with 1 if it finds any of these, and 2 if it can't compare. Give it a
+CI job of its own, so a reviewer can approve a deliberate change. It reads Oxlint
+config files; review changes to files they import or extend, and to `lint` in a
+Vite+ config, by hand.
 
 <a id="added-rules"></a>
 
@@ -154,6 +184,15 @@ real types.
 | ------------------------------------------------------------------------------ | ---------------------------------------------------------- |
 | [`anti-slop/no-exposed-mutable-field`](docs/rules/no-exposed-mutable-field.md) | Publicly writable state on a class that keeps some private |
 | [`anti-slop/no-export-all`](docs/rules/no-export-all.md)                       | `export *` from a relative path (opt-in)                   |
+
+**Faked work.** Code and tests that look finished but aren't.
+
+| Rule                                                                                     | Flags                                       |
+| ---------------------------------------------------------------------------------------- | ------------------------------------------- |
+| [`anti-slop/no-placeholder-implementation`](docs/rules/no-placeholder-implementation.md) | Stubs, and comments standing in for code    |
+| [`anti-slop/no-test-env-branch`](docs/rules/no-test-env-branch.md)                       | Made-up results returned only in tests      |
+| [`anti-slop/no-silent-fallback`](docs/rules/no-silent-fallback.md)                       | `catch { return [] }` after an awaited call |
+| [`anti-slop/no-tautological-assertion`](docs/rules/no-tautological-assertion.md)         | `expect(true).toBe(true)`                   |
 
 **Wasted work.**
 
@@ -209,7 +248,9 @@ instead, as is any baseline on a system without `cp`. If you have a config,
 it must load the preset's plugin and enable at least half as many error-level
 rules as the preset. From then on:
 
-- New findings fail, in CI and in the agent hook. Recorded ones don't.
+- New findings fail, in CI and in the agent hook. Recorded ones don't. Oxlint
+  compares counts, so a new finding passes if you fix a recorded one for the same
+  rule in the same file.
 - Fixing recorded findings also fails until you run
   `npx oxlint --prune-suppressions`, so the baseline can only shrink. The
   agent hook prunes for you, and drops entries for deleted files.
