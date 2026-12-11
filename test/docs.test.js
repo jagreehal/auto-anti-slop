@@ -24,6 +24,10 @@ const report = (bad, good) => ({ 'bad reports the rule': bad, 'good diagnostics'
 const example = (page, heading) =>
   page.split(`## ${heading}\n\n\`\`\`ts\n`)[1]?.split('\n```')[0] ?? null;
 
+// This repo installs Vitest through Vite+, so pages import `vitest` as a project would. Only
+// good examples need types; no-module-mocking matches the `vitest` import in bad ones.
+const resolvable = (code) => code.replaceAll("from 'vitest'", "from 'vite-plus/test'");
+
 test('every rule page has a bad example the rule reports and a good one the preset accepts', async ({
   onTestFinished,
 }) => {
@@ -40,7 +44,7 @@ test('every rule page has a bad example the rule reports and a good one the pres
     expect(bad, `${file} needs a ❌ Bad ts block`).not.toBeNull();
     expect(good, `${file} needs a ✅ Good ts block`).not.toBeNull();
     await writeFile(join(project, `${name}.bad.ts`), `${bad}\n`);
-    await writeFile(join(project, `${name}.good.ts`), `${good}\n`);
+    await writeFile(join(project, `${name}.good.ts`), `${resolvable(good)}\n`);
     expected[name] = diagnosticCode(/^# `([^`]+)`/.exec(page)[1]);
   }
 

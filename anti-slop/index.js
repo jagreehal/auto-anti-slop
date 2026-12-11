@@ -1,6 +1,9 @@
 // Every anti-slop rule except the Effect rules, plus our own; see UPSTREAM.md.
+import { noElapsedTimeBoundRule } from '../rules/no-elapsed-time-bound.js';
 import { noExportAllRule } from '../rules/no-export-all.js';
 import { noExposedMutableFieldRule } from '../rules/no-exposed-mutable-field.js';
+import { noFixedSleepRule } from '../rules/no-fixed-sleep.js';
+import { noFlakeMaskingRule } from '../rules/no-flake-masking.js';
 import { noPlaceholderImplementationRule } from '../rules/no-placeholder-implementation.js';
 import { noSilentFallbackRule } from '../rules/no-silent-fallback.js';
 import { noTautologicalAssertionRule } from '../rules/no-tautological-assertion.js';
@@ -30,8 +33,11 @@ export default {
     'no-array-filter-map': noArrayFilterMapRule,
     'no-chained-type-assertions': noChainedTypeAssertionsRule,
     'no-conditional-empty-object-spread': noConditionalEmptyObjectSpreadRule,
+    'no-elapsed-time-bound': noElapsedTimeBoundRule,
     'no-export-all': noExportAllRule,
     'no-exposed-mutable-field': noExposedMutableFieldRule,
+    'no-fixed-sleep': noFixedSleepRule,
+    'no-flake-masking': noFlakeMaskingRule,
     'no-known-value-widening': noKnownValueWideningRule,
     'no-module-mocking': noModuleMockingRule,
     'no-object-parameters': noObjectParametersRule,

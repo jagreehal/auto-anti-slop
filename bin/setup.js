@@ -3,11 +3,12 @@
 // Licensed under the Apache 2.0 license found in the LICENSE file or at:
 //     https://opensource.org/licenses/Apache-2.0
 
-// Set up a project to use the preset: an oxlint config, a lint hook for Claude Code, Codex and
-// Cursor, an AGENTS.md section, and the migration skill. Run from the project root. Keeps
-// existing files and settings. When it creates the config, it records the project's current
+// Set up a project to use the preset: an oxlint config, a lint hook for Claude Code, Codex,
+// Cursor, GitHub Copilot and Gemini CLI, an AGENTS.md section, and the migration skill. Run from
+// the project root. Keeps existing files and settings. When it creates the config, it records the project's current
 // findings in oxlint-suppressions.json, unless that file exists. --baseline records them again.
 // --integrity changes nothing: it fails if the branch weakens its own lint checks.
+// --doctor changes nothing: it checks versions, the config, the hooks and CI.
 
 import { execFile, spawn, spawnSync } from 'node:child_process';
 import {
@@ -226,6 +227,60 @@ function usesPreset({ resolved }) {
 
 const missingPreset = config !== undefined && !usesPreset(config);
 
+const command = (prefix, agent) => `node ${prefix}${hook} ${agent}`;
+const gitRoot = '"$(git rev-parse --show-toplevel)"/';
+
+// Each agent's stop event, in the format its project hook file uses.
+const agentHooks = [
+  {
+    agent: 'Claude Code',
+    entry: {
+      hooks: [
+        { command: command('"$CLAUDE_PROJECT_DIR"/', 'claude'), timeout: 120, type: 'command' },
+      ],
+    },
+    event: 'Stop',
+    file: '.claude/settings.json',
+  },
+  {
+    agent: 'Codex',
+    entry: { hooks: [{ command: command(gitRoot, 'codex'), timeout: 120, type: 'command' }] },
+    event: 'Stop',
+    file: '.codex/hooks.json',
+  },
+  {
+    agent: 'Cursor',
+    entry: { command: command(gitRoot, 'cursor') },
+    event: 'stop',
+    fallback: { version: 1 },
+    file: '.cursor/hooks.json',
+  },
+  {
+    // The Copilot CLI and cloud agent read this; VS Code maps it onto its own agent hooks.
+    agent: 'GitHub Copilot',
+    entry: { bash: command(gitRoot, 'copilot'), timeoutSec: 120, type: 'command' },
+    event: 'agentStop',
+    fallback: { version: 1 },
+    file: `.github/hooks/${name}.json`,
+  },
+  {
+    agent: 'Gemini CLI',
+    entry: {
+      hooks: [
+        { command: command('"$GEMINI_PROJECT_DIR"/', 'gemini'), timeout: 120_000, type: 'command' },
+      ],
+    },
+    event: 'AfterAgent',
+    file: '.gemini/settings.json',
+  },
+];
+
+if (process.argv.includes('--doctor')) {
+  const { doctor } = await import('../hooks/doctor.mjs');
+  const healthy = doctor({ config, hook, hooks: agentHooks, usesPreset: !missingPreset });
+  process.exit(healthy ? 0 : 1);
+}
+
 const defaultConfig = `import preset from '${name}';
 import { defineConfig } from 'oxlint';
 
@@ -429,38 +484,9 @@ if (existing === undefined) {
   console.log('oxlint.config.ts: created');
 }
 
-const command = (prefix, agent) => `node ${prefix}${hook} ${agent}`;
-
-addHook({
-  entry: {
-    hooks: [
-      { command: command('"$CLAUDE_PROJECT_DIR"/', 'claude'), timeout: 120, type: 'command' },
-    ],
-  },
-  event: 'Stop',
-  file: '.claude/settings.json',
-});
-
-addHook({
-  entry: {
-    hooks: [
-      {
-        command: command('"$(git rev-parse --show-toplevel)"/', 'codex'),
-        timeout: 120,
-        type: 'command',
-      },
-    ],
-  },
-  event: 'Stop',
-  file: '.codex/hooks.json',
-});
-
-addHook({
-  entry: { command: command('"$(git rev-parse --show-toplevel)"/', 'cursor') },
-  event: 'stop',
-  fallback: { version: 1 },
-  file: '.cursor/hooks.json',
-});
+for (const agentHook of agentHooks) {
+  addHook(agentHook);
+}
 
 const skill = fileURLToPath(new URL('../skills/migrate-oxlint-config', import.meta.url));
 

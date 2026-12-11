@@ -4,8 +4,8 @@
 //     https://opensource.org/licenses/Apache-2.0
 
 // Agent Stop hook: lint the source files changed on this branch, committed or not, and hand
-// failures back to the agent. Usage: node lint.mjs <claude|codex|cursor>, with the hook's JSON
-// on stdin.
+// failures back to the agent. Usage: node lint.mjs <claude|codex|cursor|copilot|gemini>, with the
+// hook's JSON on stdin.
 // Silent when clean, when there is no git repository, or on a second attempt in a row.
 // Findings recorded in oxlint-suppressions.json don't count; fixed ones and deleted files are
 // pruned from it.
@@ -171,6 +171,9 @@ if (retry) {
   console.error(`${report}\n(Already asked once; not blocking again.)`);
 } else if (agent === 'cursor') {
   console.log(JSON.stringify({ followup_message: report }));
+} else if (agent === 'copilot') {
+  // Copilot reads the decision from stdout; "block" sends the reason as the next prompt.
+  console.log(JSON.stringify({ decision: 'block', reason: report }));
 } else {
   console.error(report);
   process.exit(2);

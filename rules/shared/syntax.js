@@ -61,6 +61,91 @@ export function findConstValue(sourceCode, identifier) {
   return parent?.kind === 'const' && id?.type === 'Identifier' ? (init ?? undefined) : undefined;
 }
 
+const testApis = new Set([
+  'afterAll',
+  'afterEach',
+  'beforeAll',
+  'beforeEach',
+  'bench',
+  'describe',
+  'it',
+  'suite',
+  'test',
+]);
+
+/** The identifier a call chain such as `test.each(rows)` or `it.concurrent` starts from. */
+export function rootName(callee) {
+  const node = unwrap(callee);
+
+  if (node?.type === 'CallExpression') {
+    return rootName(node.callee);
+  }
+
+  return node?.type === 'MemberExpression' ? rootName(node.object) : node?.name;
+}
+
+/** Whether a call is to a test runner API: `test`, `it.each(…)`, `beforeEach` and so on. */
+export const isTestCall = (node) =>
+  node.type === 'CallExpression' && testApis.has(rootName(node.callee));
+
+/** Whether a node runs inside a callback passed to a test runner API. */
+export function isInTest(node) {
+  const fn = findFunction(node);
+
+  if (!fn) {
+    return false;
+  }
+
+  return (fn.parent.type === 'CallExpression' && isTestCall(fn.parent)) || isInTest(fn);
+}
+
+const fakeTimerMethods = new Set(['installFakeTimers', 'useFakeTimers']);
+
+const nameOfNode = (node) => (node?.type === 'MemberExpression' ? node.property.name : node?.name);
+
+/**
+ * Whether a call turns on fake timers, which make sleeps and clock reads deterministic:
+ * `vi.useFakeTimers()`, `jest.useFakeTimers()`, `sinon.useFakeTimers()`, `FakeTimers.install()`
+ * or Playwright's `page.clock.install()`.
+ */
+export function isFakeTimerCall({ callee }) {
+  const node = unwrap(callee);
+
+  if (fakeTimerMethods.has(nameOfNode(node))) {
+    return true;
+  }
+
+  return (
+    node.type === 'MemberExpression' &&
+    node.property.name === 'install' &&
+    ['FakeTimers', 'clock'].includes(nameOfNode(unwrap(node.object)))
+  );
+}
+
+const arithmetic = { '*': (a, b) => a * b, '+': (a, b) => a + b };
+
+const numbers = {
+  BinaryExpression(sourceCode, { left, operator, right }) {
+    const apply = arithmetic[operator];
+    const [a, b] = [numberOf(sourceCode, left), numberOf(sourceCode, right)];
+
+    return apply && a !== undefined && b !== undefined ? apply(a, b) : undefined;
+  },
+  Identifier(sourceCode, node) {
+    const value = findConstValue(sourceCode, node);
+
+    return value ? numberOf(sourceCode, value) : undefined;
+  },
+  Literal: (sourceCode, { value }) => (Number.isFinite(value) ? value : undefined),
+};
+
+/** The number a literal, a sum or product of literals, or a `const` of one comes to, or undefined. */
+export function numberOf(sourceCode, node) {
+  const expression = unwrap(node);
+
+  return numbers[expression?.type]?.(sourceCode, expression);
+}
+
 export const isUndefined = (node) => node.type === 'Identifier' && node.name === 'undefined';
 
 const constants = {
