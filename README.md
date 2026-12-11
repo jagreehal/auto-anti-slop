@@ -1,9 +1,10 @@
 # auto-anti-slop
 
 An Oxlint preset for the code coding agents get wrong: unparsed `unknown`
-values, casts that switch off the type checker, unhandled promises and
-functions too tangled to review. One setup command adds a hook that hands lint
-errors back to Claude Code, Codex or Cursor before the agent finishes its turn.
+values, casts that switch off the type checker, unhandled promises, tests
+faked to pass and functions too tangled to review. One setup command adds a
+hook that hands lint errors back to Claude Code, Codex, Cursor, GitHub Copilot
+or Gemini CLI before the agent finishes its turn.
 
 ## Install
 
@@ -26,14 +27,18 @@ with Yarn, `yarn add -D` and `yarn auto-anti-slop`.
   `oxlint-suppressions.json`, so only new ones fail. If that file already
   exists, setup keeps it and records nothing;
 - adds the [lint hook](#the-agent-hook) to `.claude/settings.json`,
-  `.codex/hooks.json` and `.cursor/hooks.json`;
-- adds a short lint section to `AGENTS.md`, which Codex and Cursor read;
+  `.codex/hooks.json`, `.cursor/hooks.json`,
+  `.github/hooks/auto-anti-slop.json` (GitHub Copilot, which VS Code also
+  reads) and `.gemini/settings.json`;
+- adds a short lint section to `AGENTS.md`, which Codex, Cursor and Copilot read;
 - copies the [migration skill](skills/migrate-oxlint-config/SKILL.md) to
   `.claude/skills` and `.agents/skills`.
 
-It keeps existing settings, and running it twice changes nothing. Codex and
+It keeps existing settings, and running it twice changes nothing. Run
+`npx auto-anti-slop --doctor` at any time to check the setup. Codex and
 Cursor run project hooks only once you trust them: use `/hooks` in Codex, and
-trust the workspace in Cursor.
+trust the workspace in Cursor. Copilot also runs repository hooks only in a
+trusted workspace.
 
 Add `oxlint` to your lint script and CI. The preset doesn't run the compiler:
 keep your type-check command, or set `options.typeCheck` to `true`.
@@ -108,6 +113,22 @@ or `master`. Without one of those, it lints uncommitted changes. If Oxlint
 reports errors, the hook sends them to the agent, which fixes the code. The agent gets one retry: if
 errors remain, the hook logs them and lets the agent stop. Claude Code and
 Codex show that log in the hook output; Cursor writes it to its hooks log.
+
+The hook runs once per turn, not after every edit, so it lints the whole
+change at once and doesn't slow the agent down mid-task. It also lints what the
+branch has already committed, so an agent can't get past it by committing.
+
+## Check the setup
+
+```sh
+npx auto-anti-slop --doctor
+```
+
+It changes nothing. It checks the Node.js, oxlint and tsrs versions, that the
+config uses the preset, that there's a `tsconfig.json` for the type-aware
+rules, which agent hooks are installed, how many findings the baseline still
+records, and whether your lint script and CI run oxlint and the integrity
+check. It exits with 1 if a check fails; warnings don't change the exit code.
 
 ## Keep checks strict in CI
 
@@ -187,12 +208,15 @@ real types.
 
 **Faked work.** Code and tests that look finished but aren't.
 
-| Rule                                                                                     | Flags                                       |
-| ---------------------------------------------------------------------------------------- | ------------------------------------------- |
-| [`anti-slop/no-placeholder-implementation`](docs/rules/no-placeholder-implementation.md) | Stubs, and comments standing in for code    |
-| [`anti-slop/no-test-env-branch`](docs/rules/no-test-env-branch.md)                       | Made-up results returned only in tests      |
-| [`anti-slop/no-silent-fallback`](docs/rules/no-silent-fallback.md)                       | `catch { return [] }` after an awaited call |
-| [`anti-slop/no-tautological-assertion`](docs/rules/no-tautological-assertion.md)         | `expect(true).toBe(true)`                   |
+| Rule                                                                                     | Flags                                         |
+| ---------------------------------------------------------------------------------------- | --------------------------------------------- |
+| [`anti-slop/no-placeholder-implementation`](docs/rules/no-placeholder-implementation.md) | Stubs, and comments standing in for code      |
+| [`anti-slop/no-test-env-branch`](docs/rules/no-test-env-branch.md)                       | Made-up results returned only in tests        |
+| [`anti-slop/no-silent-fallback`](docs/rules/no-silent-fallback.md)                       | `catch { return [] }` after an awaited call   |
+| [`anti-slop/no-tautological-assertion`](docs/rules/no-tautological-assertion.md)         | `expect(true).toBe(true)`                     |
+| [`anti-slop/no-fixed-sleep`](docs/rules/no-fixed-sleep.md)                               | Tests that sleep a fixed time                 |
+| [`anti-slop/no-flake-masking`](docs/rules/no-flake-masking.md)                           | Tests retried until they pass                 |
+| [`anti-slop/no-elapsed-time-bound`](docs/rules/no-elapsed-time-bound.md)                 | `expect(Date.now() - start).toBeLessThan(50)` |
 
 **Wasted work.**
 

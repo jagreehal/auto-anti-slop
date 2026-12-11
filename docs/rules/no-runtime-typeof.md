@@ -26,6 +26,6 @@ export function pageSize(request: PageRequest): number {
 }
 ```
 
-Existence probes such as `typeof window === 'undefined'` are allowed: they ask whether a binding exists, not what shape a value has. To also allow `typeof` inside type predicates and assertion functions, set `{ "allowInTypeGuards": true }`; it defaults to `false`.
+Existence probes such as `typeof window === 'undefined'` are allowed: they ask whether a binding exists, not what shape a value has. The preset also allows `typeof` inside type predicates and assertion functions (`allowInTypeGuards`), because a named guard such as `(value): value is User => …` is that boundary.
 
 [Back to the rule list](../../README.md#added-rules)

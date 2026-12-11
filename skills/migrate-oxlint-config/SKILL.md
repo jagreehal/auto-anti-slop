@@ -18,9 +18,11 @@ description: Adopt auto-anti-slop in an existing JavaScript or TypeScript projec
    with the current findings, so `oxlint .` passes. If setup stops on a syntax
    error, fix the error and run the command again. If it stops because a config
    changed while it ran, run it again.
-4. Commit the dependency, config, lint-command changes and
+4. Run `npx auto-anti-slop --doctor` and fix each failed check. It confirms
+   the versions, the config, the agent hooks and the lint script.
+5. Commit the dependency, config, lint-command changes and
    `oxlint-suppressions.json` together, with no code fixes.
-5. Offer the user a CI job for pull requests that runs
+6. Offer the user a CI job for pull requests that runs
    `npx auto-anti-slop --integrity`, as the README describes. Add it once the
    adoption is merged, because adoption itself changes the rules.
 

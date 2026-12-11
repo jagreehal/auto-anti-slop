@@ -2,6 +2,8 @@
 
 This directory holds the anti-slop rules, except the opt-in Effect rules. See `LICENSE`.
 
+Synced with anti-slop at commit `13909c9` (2026-10-13). To update, diff anti-slop from that commit and port each change here.
+
 Rules that aren't from anti-slop, such as `no-export-all`, live in `../rules`. `index.js` registers them here to share the `anti-slop/` prefix.
 
 Each rule's anti-slop tests (`*.test.js`) are ported beside it and run with vitest. They're not published.

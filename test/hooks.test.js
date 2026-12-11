@@ -21,6 +21,7 @@ import { basename, join } from 'node:path';
 import { setTimeout } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, test } from 'vite-plus/test';
+import { inCaretRange } from '../hooks/doctor.mjs';
 import { run } from './run.js';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
@@ -132,6 +133,10 @@ describe.concurrent('setup and hook', () => {
     expect(claude.hooks.Stop).toHaveLength(1);
     expect((await project.json('.codex/hooks.json')).hooks.Stop).toHaveLength(1);
     expect((await project.json('.cursor/hooks.json')).hooks.stop).toHaveLength(1);
+    const copilot = await project.json('.github/hooks/auto-anti-slop.json');
+    expect(copilot.version).toBe(1);
+    expect(copilot.hooks.agentStop).toHaveLength(1);
+    expect((await project.json('.gemini/settings.json')).hooks.AfterAgent).toHaveLength(1);
     await project.read('.agents/skills/migrate-oxlint-config/SKILL.md');
     const agents = await project.read('AGENTS.md');
     expect(agents.match(/## Linting \(auto-anti-slop\)/g)).toHaveLength(1);
@@ -158,6 +163,9 @@ describe.concurrent('setup and hook', () => {
       cursorAborted,
       cursorMalformed,
       sub,
+      copilot,
+      copilotRetry,
+      gemini,
     ] = await Promise.all([
       project.hook('claude'),
       project.hook('codex', '{"stop_hook_active":true}'),
@@ -167,6 +175,9 @@ describe.concurrent('setup and hook', () => {
       project.hook('cursor', '{"status":"aborted","loop_count":0}'),
       project.hook('cursor', 'not json'),
       run('sh', ['-c', command], { cwd: join(project.dir, 'src'), input: firstStop }),
+      project.hook('copilot', '{"stop_hook_active":false}'),
+      project.hook('copilot', '{"stop_hook_active":true}'),
+      project.hook('gemini', '{"stop_hook_active":false}'),
     ]);
 
     expect(claude.status, claude.stderr).toBe(2);
@@ -179,6 +190,39 @@ describe.concurrent('setup and hook', () => {
     expect(cursorAborted.stdout).toBe('');
     expect(JSON.parse(cursorMalformed.stdout).followup_message).toContain('no-eval');
     expect(JSON.parse(sub.stdout).followup_message, sub.stderr).toContain('no-eval');
+    expect(copilot.status).toBe(0);
+    expect(JSON.parse(copilot.stdout)).toEqual({
+      decision: 'block',
+      reason: expect.stringContaining('no-eval'),
+    });
+    expect(copilotRetry.stdout).toBe('');
+    expect(copilotRetry.stderr).toContain('not blocking again');
+    expect(gemini.status).toBe(2);
+    expect(gemini.stderr).toContain('no-eval');
+  });
+
+  test('--doctor checks the setup without changing it', async ({ onTestFinished }) => {
+    const project = await createProject(onTestFinished);
+
+    const before = await project.setup('--doctor');
+    expect(before.status).toBe(1);
+    expect(before.stderr).toContain('✗ No Oxlint config');
+    await expect(project.read('oxlint.config.ts')).rejects.toThrow('ENOENT');
+
+    await project.setup();
+    const after = await project.setup('--doctor');
+    expect(after.status, after.stderr).toBe(0);
+    expect(after.stdout).toContain('✓ oxlint.config.ts uses the preset');
+    expect(after.stdout).toContain('✓ GitHub Copilot hook in .github/hooks/auto-anti-slop.json');
+    expect(after.stderr).toContain("! CI doesn't run npx auto-anti-slop --integrity");
+  });
+
+  test('--doctor compares versions with a caret range', () => {
+    expect(
+      ['1.94.0', '1.95.0', '1.94.1', '1.93.9', '2.0.0', '0.94.0'].map((version) =>
+        inCaretRange(version, '^1.94.0'),
+      ),
+    ).toEqual([true, true, true, false, false, false]);
   });
 
   test('the baseline blocks new findings, not recorded ones, and only shrinks', async ({
@@ -914,6 +958,7 @@ export default { ...preset, rules };
       });
       expect(await once(child, 'close')).toEqual([null, 'SIGKILL']);
       // Oxlint outlives setup: let it finish.
+      // oxlint-disable-next-line anti-slop/no-fixed-sleep -- the orphaned Oxlint has no handle to wait on
       await setTimeout(3000);
     };
 

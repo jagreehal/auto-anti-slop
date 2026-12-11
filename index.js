@@ -513,6 +513,9 @@ export default defineConfig({
     'anti-slop/no-exposed-mutable-field': 'error',
 
     // Code and tests that only look finished.
+    'anti-slop/no-elapsed-time-bound': 'error',
+    'anti-slop/no-fixed-sleep': 'error',
+    'anti-slop/no-flake-masking': 'error',
     'anti-slop/no-placeholder-implementation': 'error',
     'anti-slop/no-silent-fallback': 'error',
     'anti-slop/no-tautological-assertion': 'error',
@@ -520,7 +523,8 @@ export default defineConfig({
 
     // anti-slop rules not in the base set above.
     'anti-slop/no-module-mocking': 'error',
-    'anti-slop/no-runtime-typeof': 'error',
+    // A type predicate is the boundary the rule asks for, and needs `typeof` to check input.
+    'anti-slop/no-runtime-typeof': ['error', { allowInTypeGuards: true }],
     'anti-slop/no-shape-in-symbol-names': 'error',
     'anti-slop/no-unknown-parameters': 'error',
     'anti-slop/require-readable-spacing': 'error',
