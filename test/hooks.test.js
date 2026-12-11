@@ -36,12 +36,21 @@ const permissions = async (path) => (await lstat(path)).mode.toString(8).slice(-
 const acting = (action) =>
   `import { existsSync, mkdirSync, utimesSync, writeFileSync } from 'node:fs';\n\nconst scanned = new URL('./scanned', import.meta.url);\nconst root = (file) => new URL(\`../\${file}\`, import.meta.url);\n\nif (!process.argv.includes('--print-config')) {\n  writeFileSync(scanned, '');\n} else if (existsSync(scanned)) {\n  ${action}\n}\n\nexport default {};\n`;
 
+// Config settings that add an override for scripts to the preset's own.
+const scripts = (rules) =>
+  `overrides: [...preset.overrides, { files: ['scripts/**'], rules: ${rules} }]`;
+
+// An override of one rule, and what --integrity finds in a JSON config.
+const noEval = (files, severity) => ({ files: [files], rules: { 'no-eval': severity } });
+const fails = (change) => ({ found: [`.oxlintrc.json: ${change}`], status: 1 });
+const limit = (rule, ...options) => ({ rules: { [rule]: ['error', ...options] } });
+
 /** A git repository with the package installed, removed when the test ends. */
 async function createProject(onTestFinished) {
   // Outside this repo, whose .gitignore would hide the project from Oxlint.
   const dir = await mkdtemp(join(tmpdir(), 'auto-anti-slop-hooks-'));
   onTestFinished(() => rm(dir, { force: true, recursive: true }));
-  spawnSync('git', ['init', '-q', '--template='], { cwd: dir });
+  spawnSync('git', ['init', '-q', '-b', 'main', '--template='], { cwd: dir });
   // Install the package: this repo's dependencies, plus the package itself.
   await mkdir(join(dir, 'node_modules'));
 
@@ -53,8 +62,20 @@ async function createProject(onTestFinished) {
 
   const read = (file) => readFile(join(dir, file), 'utf8');
 
+  const git = (...args) => {
+    const identity = ['-c', 'user.name=Test', '-c', 'user.email=test@example.com'];
+    const options = [...identity, '-c', 'commit.gpgsign=false', ...args];
+    const { status, stderr } = spawnSync('git', options, { cwd: dir, encoding: 'utf8' });
+    expect(status, stderr).toBe(0);
+  };
+
   return {
+    commit: () => {
+      git('add', '-A');
+      git('commit', '-q', '--allow-empty', '-m', 'Change');
+    },
     dir,
+    git,
     hook: (agent, input = '{}') => run(process.execPath, [hookScript, agent], { cwd: dir, input }),
     json: async (file) => JSON.parse(await read(file)),
     read,
@@ -980,6 +1001,33 @@ export default { ...preset, rules };
     expect((await project.hook('claude')).stderr).toContain('no-eval');
   });
 
+  test('the hook lints what the branch committed, but not ignored files', async ({
+    onTestFinished,
+  }) => {
+    const project = await createProject(onTestFinished);
+    await project.setup();
+    await project.write('.gitignore', 'node_modules\n');
+    // Already on main, so not this branch's to fix.
+    await project.write('old.js', 'eval("1 + 2");\n');
+    project.commit();
+    project.git('switch', '-q', '-c', 'feature');
+    expect((await project.hook('claude')).status).toBe(0);
+
+    await project.write('bad.js', 'eval("1 + 2");\n');
+    project.commit();
+    const committed = await project.hook('claude');
+    expect(committed.status).toBe(2);
+    expect(committed.stderr).toContain('bad.js');
+    expect(committed.stderr).not.toContain('old.js');
+
+    await project.write(
+      'oxlint.config.ts',
+      "import preset from 'auto-anti-slop';\n\nexport default { ...preset, ignorePatterns: ['*.js', '*.ts'] };\n",
+    );
+    const ignored = await project.hook('claude');
+    expect(ignored.status, ignored.stderr).toBe(0);
+  });
+
   test('a baseline the hook cannot prune does not hide findings', async ({ onTestFinished }) => {
     const project = await createProject(onTestFinished);
     await project.setup();
@@ -1006,5 +1054,350 @@ export default { ...preset, rules };
     expect(unwritable.status).toBe(2);
     expect(unwritable.stderr).toContain('no-eval');
     expect(await project.read('oxlint-suppressions.json')).toBe(readOnly);
+  });
+
+  test('--integrity detects removing a stricter final override', async ({ onTestFinished }) => {
+    const project = await createProject(onTestFinished);
+
+    const config = (overrides) =>
+      project.write(
+        'oxlint.config.ts',
+        `export default { rules: { 'no-eval': 'error' }, overrides: ${JSON.stringify(overrides)} };\n`,
+      );
+
+    const relaxed = { files: ['scripts/**'], rules: { 'no-eval': 'off' } };
+    const strict = { files: ['scripts/**'], rules: { 'no-eval': 'error' } };
+    await project.write('.gitignore', 'node_modules\n');
+    await config([relaxed, strict]);
+    project.commit();
+    project.git('switch', '-q', '-c', 'feature');
+    await mkdir(join(project.dir, 'scripts'));
+    await project.write('scripts/checked.js', 'eval("1 + 2");\n');
+    expect((await project.hook('claude')).status).toBe(2);
+    await config([relaxed]);
+    expect((await project.hook('claude')).status).toBe(0);
+
+    const result = await project.setup('--integrity');
+    expect(result.status, result.stdout + result.stderr).toBe(1);
+  });
+
+  test('--integrity detects removing an ignore exception', async ({ onTestFinished }) => {
+    const project = await createProject(onTestFinished);
+
+    const config = (ignorePatterns) =>
+      project.write(
+        'oxlint.config.ts',
+        `export default { rules: { 'no-eval': 'error' }, ignorePatterns: ${JSON.stringify(ignorePatterns)} };\n`,
+      );
+
+    await project.write('.gitignore', 'node_modules\n');
+    await config(['scripts/**', '!scripts/checked.js']);
+    project.commit();
+    project.git('switch', '-q', '-c', 'feature');
+    await mkdir(join(project.dir, 'scripts'));
+    await project.write('scripts/checked.js', 'eval("1 + 2");\n');
+    expect((await project.hook('claude')).status).toBe(2);
+    await config(['scripts/**']);
+    expect((await project.hook('claude')).status).toBe(0);
+
+    const result = await project.setup('--integrity');
+    expect(result.status, result.stdout + result.stderr).toBe(1);
+  });
+
+  test('--integrity detects resetting a strict limit to its default', async ({
+    onTestFinished,
+  }) => {
+    const project = await createProject(onTestFinished);
+
+    const config = (setting) =>
+      project.write('.oxlintrc.json', JSON.stringify({ rules: { 'max-lines': setting } }));
+
+    await project.write('.gitignore', 'node_modules\n');
+    await config(['error', { max: 1 }]);
+    project.commit();
+    project.git('switch', '-q', '-c', 'feature');
+    await project.write(
+      'checked.js',
+      'export const a = 1;\nexport const b = 2;\nexport const c = 3;\n',
+    );
+    expect((await project.hook('claude')).status).toBe(2);
+    await config('error');
+    expect((await project.hook('claude')).status).toBe(0);
+
+    const result = await project.setup('--integrity');
+    expect(result.status, result.stdout + result.stderr).toBe(1);
+  });
+
+  test('--integrity ignores disable text inside a multiline template string', async ({
+    onTestFinished,
+  }) => {
+    const project = await createProject(onTestFinished);
+    await project.write('.gitignore', 'node_modules\n');
+    await project.write('.oxlintrc.json', '{"rules":{"no-eval":"error"}}');
+    project.commit();
+    project.git('switch', '-q', '-c', 'feature');
+    await project.write(
+      'fixture.js',
+      'export const fixture = `\n// oxlint-disable-next-line no-eval\neval("1");\n`;\n',
+    );
+
+    const result = await project.setup('--integrity');
+    expect(result.status, result.stdout + result.stderr).toBe(0);
+  });
+
+  test('--integrity detects a disable comment in a template expression', async ({
+    onTestFinished,
+  }) => {
+    const project = await createProject(onTestFinished);
+    await project.write('.gitignore', 'node_modules\n');
+    await project.write('.oxlintrc.json', '{"rules":{"no-eval":"error"}}');
+    project.commit();
+    project.git('switch', '-q', '-c', 'feature');
+    await project.write(
+      'checked.js',
+      `export const value = \`\${(() => { /* oxlint-disable no-eval */ return eval("1"); })()}\`;\n`,
+    );
+    expect((await project.hook('claude')).status).toBe(0);
+
+    const result = await project.setup('--integrity');
+    expect(result.status, result.stdout + result.stderr).toBe(1);
+  });
+
+  test('--integrity allows starting to lint previously ignored files', async ({
+    onTestFinished,
+  }) => {
+    const project = await createProject(onTestFinished);
+    await project.write('.gitignore', 'node_modules\n');
+    await project.write(
+      '.oxlintrc.json',
+      '{"ignorePatterns":["*.js"],"rules":{"no-eval":"error"}}',
+    );
+    await project.write('checked.js', 'export const value = 1;\n');
+    project.commit();
+    project.git('switch', '-q', '-c', 'feature');
+    await project.write('.oxlintrc.json', '{"rules":{"no-eval":"error"}}');
+
+    const result = await project.setup('--integrity');
+    expect(result.status, result.stdout + result.stderr).toBe(0);
+  });
+
+  test('--integrity fails a branch that weakens its checks', async ({ onTestFinished }) => {
+    const project = await createProject(onTestFinished);
+    const integrity = (...args) => project.setup('--integrity', ...args);
+
+    const config = (settings) =>
+      project.write(
+        'oxlint.config.ts',
+        `import preset from 'auto-anti-slop';\n\nexport default { ...preset, ${settings} };\n`,
+      );
+
+    const unexplained = '// oxlint-disable-next-line no-eval';
+    await project.write('.gitignore', 'node_modules\n');
+    await config(scripts("{ 'no-console': 'off' }"));
+    await project.write('old.js', `${unexplained}\neval("1 + 2");\n`);
+    await project.write('oxlint-suppressions.json', '{"a.js":{"no-eval":{"count":1}}}');
+    expect((await integrity()).status).toBe(2);
+    project.commit();
+    project.git('switch', '-q', '-c', 'feature');
+
+    const clean = await integrity();
+    expect(clean.status, clean.stderr).toBe(0);
+
+    // Stricter rules, explained or moved comments, strings and moved findings are all fine.
+    await config(
+      `rules: { ...preset.rules, complexity: ['error', { max: 5 }] }, ${scripts("{ 'no-console': 'off', 'no-eval': 'error' }")}`,
+    );
+    await project.remove('old.js');
+    await project.write('moved.js', `\n${unexplained}\neval("1 + 2");\n`);
+    await project.write(
+      'new.js',
+      `${unexplained} -- a fixture\neval("1 + 2");\nexport const text = '${unexplained}';\n`,
+    );
+    await project.write('oxlint-suppressions.json', '{"b.js":{"no-eval":{"count":1}}}');
+    const stricter = await integrity();
+    expect(stricter.status, stricter.stderr).toBe(0);
+
+    await config(
+      `ignorePatterns: [...preset.ignorePatterns, 'legacy/**'], options: {}, rules: { ...preset.rules, complexity: ['error', { max: 50 }], 'no-var': 'warn', 'typescript/no-explicit-any': 'off' }, ${scripts("{ 'no-console': 'off', 'no-debugger': 'off' }")}`,
+    );
+    await project.write('new.js', `\n${unexplained}\neval("1 + 2");\n`);
+    await project.write(
+      'oxlint-suppressions.json',
+      '{"b.js":{"no-eval":{"count":3},"typescript/no-explicit-any":{"count":1}}}',
+    );
+
+    const expected = [
+      'complexity has its limit raised from 10 to 50',
+      'no-var is lowered to a warning',
+      'typescript/no-explicit-any is turned off',
+      'no-debugger is turned off for scripts/**',
+      'ignorePatterns adds legacy/**',
+      'options.typeAware is turned off',
+      'records 2 more no-eval',
+      'records 1 more typescript/no-explicit-any',
+      `new.js:2: ${unexplained.slice(3)} has no reason`,
+    ];
+
+    const weakened = await integrity();
+    expect(weakened.status).toBe(1);
+
+    for (const message of expected) {
+      expect(weakened.stderr).toContain(message);
+    }
+
+    expect(weakened.stderr.trim().split('\n')).toHaveLength(expected.length + 2);
+
+    // Committed changes count too, and nothing is left behind.
+    project.commit();
+    expect((await integrity('--base', 'main')).stderr).toBe(weakened.stderr);
+    expect((await integrity('--base', 'missing')).status).toBe(2);
+    expect((await readdir(project.dir)).filter((file) => file.includes('integrity'))).toEqual([]);
+
+    // Dropping the preset's rules, and a nested config that replaces the root's.
+    await project.write('oxlint.config.ts', 'export default {};\n');
+    expect((await integrity()).stderr).toContain('no-eval is lowered to a warning');
+    project.git('checkout', '-q', 'main', '--', 'oxlint.config.ts');
+    await mkdir(join(project.dir, 'src'));
+    await project.write('src/.oxlintrc.json', '{}');
+    expect((await integrity()).stderr).toContain(
+      'src/.oxlintrc.json: no-eval is lowered to a warning',
+    );
+    await project.remove('src/.oxlintrc.json');
+    await project.remove('oxlint.config.ts');
+    expect((await integrity()).stderr).toContain('oxlint.config.ts: removed');
+  });
+
+  test('--integrity compares what each file ends up with', async ({ onTestFinished }) => {
+    const project = await createProject(onTestFinished);
+    const write = (config) => project.write('.oxlintrc.json', JSON.stringify(config));
+
+    const compare = async (before, after) => {
+      await write(before);
+      project.commit();
+      await write(after);
+      const { status, stderr } = await project.setup('--integrity');
+
+      return { found: stderr.trim().split('\n').slice(2), status };
+    };
+
+    const passes = { found: [], status: 0 };
+
+    await project.write('.gitignore', 'node_modules\n');
+    await mkdir(join(project.dir, 'scripts'));
+    await mkdir(join(project.dir, 'src'));
+
+    for (const file of ['scripts/checked.js', 'scripts/other.js', 'src/.hidden.js', 'src/a.js']) {
+      await project.write(file, 'export const a = 1;\n');
+    }
+
+    // The last override that matches a file wins.
+    const rules = { 'no-eval': 'error' };
+    const [off, on] = [noEval('src/**', 'off'), noEval('src/**', 'error')];
+    const turnedOff = fails('no-eval is turned off for src/.hidden.js and 1 more');
+    const strict = { overrides: [off, on], rules };
+    expect(await compare(strict, { overrides: [off], rules })).toEqual(turnedOff);
+    expect(await compare(strict, { overrides: [on, off], rules })).toEqual(turnedOff);
+    expect(await compare(strict, { rules })).toEqual(passes);
+
+    const broad = noEval('*.js', 'off');
+    expect(await compare({ overrides: [broad, on], rules }, { overrides: [broad], rules })).toEqual(
+      turnedOff,
+    );
+
+    // Without a matching file, overrides are compared by their globs.
+    const later = [noEval('new/**', 'off'), noEval('new/**', 'error')];
+    expect(
+      await compare({ overrides: later, rules }, { overrides: later.slice(0, 1), rules }),
+    ).toEqual(fails('no-eval is turned off for new/**'));
+
+    // A rule without a limit uses its default, which may be stricter. Plugins don't give theirs.
+    const bare = limit('max-lines');
+    expect(await compare(limit('max-lines', { max: 1 }), bare)).toEqual(
+      fails('max-lines has its limit raised from 1 to 300'),
+    );
+    expect(await compare(bare, limit('max-lines', 301))).toEqual(
+      fails('max-lines has its limit raised from 300 to 301'),
+    );
+    expect(await compare(limit('max-lines', { max: 2000 }), bare)).toEqual(passes);
+    expect(
+      await compare(
+        limit('complexity', { max: 20, variant: 'modified' }),
+        limit('complexity', { variant: 'modified' }),
+      ),
+    ).toEqual(passes);
+
+    await project.write(
+      'plugin.mjs',
+      "export default { meta: { name: 'own' }, rules: { size: { create: () => ({}), meta: { schema: false } } } };\n",
+    );
+    const own = (...options) => ({ jsPlugins: ['./plugin.mjs'], ...limit('own/size', ...options) });
+    expect(await compare(own({ max: 5 }), own())).toEqual(fails('own/size loses its limit of 5'));
+    expect(await compare(own(), own({ max: 5 }))).toEqual(passes);
+
+    // An ignore pattern's exceptions count, and so does their order.
+    const [pattern, exception] = ['scripts/*.js', '!scripts/checked.js'];
+    const ignoring = (...ignorePatterns) => ({ ignorePatterns, rules });
+    const unlinted = fails('no longer lints scripts/checked.js');
+    expect(await compare(ignoring(pattern, exception), ignoring(pattern))).toEqual(unlinted);
+    expect(await compare(ignoring(pattern, exception), ignoring(exception, pattern))).toEqual(
+      unlinted,
+    );
+    expect(await compare(ignoring(pattern, exception), ignoring())).toEqual(passes);
+  });
+
+  test('--integrity finds disable comments wherever Oxlint does', async ({ onTestFinished }) => {
+    const project = await createProject(onTestFinished);
+    const comment = '// oxlint-disable-next-line no-eval';
+
+    const integrity = async () => {
+      const { status, stderr } = await project.setup('--integrity');
+
+      return { found: stderr.trim().split('\n').slice(2), status };
+    };
+
+    const finds = (...places) => ({
+      found: places.map(
+        (place) => `${place}: ${comment.slice(3)} has no reason; add one after " -- "`,
+      ),
+      status: 1,
+    });
+
+    const twice = `${comment}\neval("1");\n\n${comment}\neval("2");\n`;
+    await project.write('.gitignore', 'node_modules\n');
+    await project.write('.oxlintrc.json', '{"ignorePatterns":["ignored.js"]}');
+    await project.write('a.js', `${twice}\n/* eslint-disable no-var -- legacy */\n`);
+    project.commit();
+
+    // Text that only looks like a comment, and a file Oxlint doesn't lint, even if it's broken.
+    await project.write('b.jsx', `export const B = () => <p>${comment}</p>;\n`);
+    await project.write('ignored.js', `${comment}\nconst = ;\n`);
+    expect(await integrity()).toEqual({ found: [], status: 0 });
+
+    // The new one of three alike, under a comment that disables everything, and in a component.
+    await project.write(
+      'a.js',
+      `/* oxlint-disable -- generated */\n${comment}\neval("0");\n${twice}`,
+    );
+    await project.write(
+      'c.vue',
+      `<template><p /></template>\n<script>\n${comment}\neval("1");\n</script>\n`,
+    );
+    expect(await integrity()).toEqual(finds('a.js:2', 'c.vue:3'));
+
+    // A reason that's removed, and one on another line.
+    await project.remove('c.vue');
+    await project.write(
+      'a.js',
+      `${twice}\n/* eslint-disable no-var */\n/* eslint-disable\n  no-empty\n  -- legacy */\n`,
+    );
+    expect((await integrity()).found).toEqual([
+      'a.js:7: eslint-disable no-var has no reason; add one after " -- "',
+    ]);
+
+    // A linted file that doesn't parse can't be checked.
+    await project.write('a.js', 'const = ;\n');
+    const broken = await project.setup('--integrity');
+    expect(broken.status).toBe(2);
+    expect(broken.stderr).toContain("Couldn't read the disable comments in a.js");
   });
 });

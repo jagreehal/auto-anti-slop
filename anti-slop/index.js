@@ -1,6 +1,10 @@
 // Every anti-slop rule except the Effect rules, plus our own; see UPSTREAM.md.
 import { noExportAllRule } from '../rules/no-export-all.js';
 import { noExposedMutableFieldRule } from '../rules/no-exposed-mutable-field.js';
+import { noPlaceholderImplementationRule } from '../rules/no-placeholder-implementation.js';
+import { noSilentFallbackRule } from '../rules/no-silent-fallback.js';
+import { noTautologicalAssertionRule } from '../rules/no-tautological-assertion.js';
+import { noTestEnvBranchRule } from '../rules/no-test-env-branch.js';
 import { noArrayFilterMapRule } from './rules/no-array-filter-map.js';
 import { noChainedTypeAssertionsRule } from './rules/no-chained-type-assertions.js';
 import { noConditionalEmptyObjectSpreadRule } from './rules/no-conditional-empty-object-spread.js';
@@ -31,11 +35,15 @@ export default {
     'no-known-value-widening': noKnownValueWideningRule,
     'no-module-mocking': noModuleMockingRule,
     'no-object-parameters': noObjectParametersRule,
+    'no-placeholder-implementation': noPlaceholderImplementationRule,
     'no-reduce-accumulator-copy': noReduceAccumulatorCopyRule,
     'no-reflect-apply': noReflectApplyRule,
     'no-reflect-get': noReflectGetRule,
     'no-runtime-typeof': noRuntimeTypeofRule,
     'no-shape-in-symbol-names': noForbiddenTermInSymbolNamesRule,
+    'no-silent-fallback': noSilentFallbackRule,
+    'no-tautological-assertion': noTautologicalAssertionRule,
+    'no-test-env-branch': noTestEnvBranchRule,
     'no-unknown-parameters': noUnknownParametersRule,
     'no-unknown-returns': noUnknownReturnsRule,
     'no-unknown-type-aliases': noUnknownTypeAliasesRule,

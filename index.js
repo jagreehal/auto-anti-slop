@@ -512,6 +512,12 @@ export default defineConfig({
     // Deep modules with narrow interfaces.
     'anti-slop/no-exposed-mutable-field': 'error',
 
+    // Code and tests that only look finished.
+    'anti-slop/no-placeholder-implementation': 'error',
+    'anti-slop/no-silent-fallback': 'error',
+    'anti-slop/no-tautological-assertion': 'error',
+    'anti-slop/no-test-env-branch': 'error',
+
     // anti-slop rules not in the base set above.
     'anti-slop/no-module-mocking': 'error',
     'anti-slop/no-runtime-typeof': 'error',

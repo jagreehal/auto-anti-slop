@@ -20,6 +20,9 @@ description: Adopt auto-anti-slop in an existing JavaScript or TypeScript projec
    changed while it ran, run it again.
 4. Commit the dependency, config, lint-command changes and
    `oxlint-suppressions.json` together, with no code fixes.
+5. Offer the user a CI job for pull requests that runs
+   `npx auto-anti-slop --integrity`, as the README describes. Add it once the
+   adoption is merged, because adoption itself changes the rules.
 
 ## 2. Pay down one rule per commit
 
@@ -38,6 +41,9 @@ description: Adopt auto-anti-slop in an existing JavaScript or TypeScript projec
 4. If it doesn't fit, set the rule to `'off'` in the project config with a
    comment giving the reason, scoped to the files that need it where possible.
    Flag rules the team requires for maintainer review.
+
+If one line needs an exception the user agrees to, put the reason after `--` in
+its `oxlint-disable-next-line` comment.
 
 Never run `oxlint --suppress-all` to make new findings pass. After an upgrade
 of the package, follow the README's Upgrading steps.

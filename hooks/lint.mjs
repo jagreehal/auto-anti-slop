@@ -3,8 +3,9 @@
 // Licensed under the Apache 2.0 license found in the LICENSE file or at:
 //     https://opensource.org/licenses/Apache-2.0
 
-// Agent Stop hook: lint the source files git shows as changed and hand failures back to
-// the agent. Usage: node lint.mjs <claude|codex|cursor>, with the hook's JSON on stdin.
+// Agent Stop hook: lint the source files changed on this branch, committed or not, and hand
+// failures back to the agent. Usage: node lint.mjs <claude|codex|cursor>, with the hook's JSON
+// on stdin.
 // Silent when clean, when there is no git repository, or on a second attempt in a row.
 // Findings recorded in oxlint-suppressions.json don't count; fixed ones and deleted files are
 // pruned from it.
@@ -21,6 +22,7 @@ import {
   publishBaseline,
   readBaseline,
 } from './baseline.mjs';
+import { findMergeBase, git } from './git.mjs';
 
 const agent = process.argv[2];
 let input = {};
@@ -41,24 +43,23 @@ if (agent === 'cursor' && input.status !== undefined && input.status !== 'comple
   process.exit(0);
 }
 
-const git = (...args) => spawnSync('git', args, { encoding: 'utf8' });
-const root = git('rev-parse', '--show-toplevel').stdout.trim();
+const root = git('.', 'rev-parse', '--show-toplevel').stdout.trim();
 
 if (!root) {
   process.exit(0);
 }
 
 // "XY path\0", with a rename or copy followed by its old path, which is skipped.
-const entries = git(
-  '-C',
-  root,
-  'status',
-  '--porcelain',
-  '-z',
-  '--untracked-files=all',
-).stdout.split('\0');
+const entries = git(root, 'status', '--porcelain', '-z', '--untracked-files=all').stdout.split(
+  '\0',
+);
 
-const files = [];
+const base = findMergeBase(root);
+
+// What the branch has committed, so an agent can't pass by committing first.
+const changed = new Set(
+  base === undefined ? [] : git(root, 'diff', '--name-only', '-z', base, 'HEAD').stdout.split('\0'),
+);
 
 for (let index = 0; index < entries.length; index++) {
   const entry = entries[index];
@@ -67,12 +68,12 @@ for (let index = 0; index < entries.length; index++) {
     index++;
   }
 
-  const file = entry.slice(3);
-
-  if (source.test(file) && !file.endsWith('.d.ts') && existsSync(`${root}/${file}`)) {
-    files.push(file);
-  }
+  changed.add(entry.slice(3));
 }
+
+const files = [...changed].filter(
+  (file) => source.test(file) && !file.endsWith('.d.ts') && existsSync(`${root}/${file}`),
+);
 
 /** Shrink each recorded count to what `found` allows, and write the baseline if that changed it. */
 function prune(scratch, found) {
@@ -118,7 +119,8 @@ const oxlint = fileURLToPath(new URL('bin/oxlint', import.meta.resolve('oxlint/p
 const run = (args, cwd) =>
   spawnSync(process.execPath, args, { cwd, encoding: 'utf8', maxBuffer: Infinity });
 
-const lint = () => run([oxlint, ...files], root);
+// The config may ignore every changed file.
+const lint = () => run([oxlint, '--no-error-on-unmatched-pattern', ...files], root);
 let result = lint();
 let unpruned = '';
 
@@ -159,7 +161,7 @@ if (result.status === 0) {
   process.exit(0);
 }
 
-const report = `Oxlint found problems in files changed in this session:\n\n${result.stdout}${result.stderr}${unpruned}
+const report = `Oxlint found problems in files changed on this branch:\n\n${result.stdout}${result.stderr}${unpruned}
 Fix the code rather than disabling rules or running \`oxlint --suppress-all\`.
 Fix the design behind structural errors; don't move code around to silence them.
 \`npx oxlint --fix <file>\` applies the autofixes.`;
