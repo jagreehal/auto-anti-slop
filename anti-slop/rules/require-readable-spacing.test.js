@@ -29,6 +29,8 @@ tester.run('anti-slop/require-readable-spacing', requireReadableSpacingRule, {
     'const a = 1; // trailing\nconst b = 2;',
     '/** Heads a group. */\nconst a = 1;\nconst b = 2;',
     "import { a } from 'a';\n\nconst b = a;\nexport const c = b;",
+    // `declare global` ends in a brace that belongs to no BlockStatement.
+    'type R = number;\n\ndeclare global {\n  var r: R | undefined;\n}\n\nexport const r = 1;',
   ],
   invalid: [
     {

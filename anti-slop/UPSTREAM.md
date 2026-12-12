@@ -14,3 +14,4 @@ Each rule's anti-slop tests (`*.test.js`) are ported beside it and run with vite
 - `defineRule` from `@oxlint/plugins` is dropped (it returns the rule unchanged), so the package needs no extra runtime dependency.
 - `no-unknown-parameters` allows `unknown` on a function passed directly as a promise rejection handler (`.catch(fn)`, or the second argument to `.then`), where `typescript/use-unknown-in-catch-callback-variable` requires it.
 - `require-readable-spacing` lets consecutive single-line re-exports (`export … from`) sit together, as it does single-line bindings.
+- `padding-line-between-statements` finds the node that owns a closing brace by walking down from the statement instead of calling `sourceCode.getNodeByRangeIndex`, so it handles `declare global {}`.

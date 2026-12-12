@@ -87,6 +87,18 @@ function isCJSRequire(node) {
   }
   return false;
 }
+/** The deepest node under `node` whose range contains `index`. */
+function nodeAt(node, index) {
+  for (const [key, value] of Object.entries(node)) {
+    if (key === 'parent') continue;
+    for (const child of Array.isArray(value) ? value : [value]) {
+      if (child?.range && child.range[0] <= index && index < child.range[1]) {
+        return nodeAt(child, index);
+      }
+    }
+  }
+  return node;
+}
 /**
  * Checks whether the given node is a block-like statement.
  * This checks the last token of the node is the closing brace of a block.
@@ -108,9 +120,7 @@ function isBlockLikeStatement(node, sourceCode) {
   // Checks the last token is a closing brace of blocks.
   const lastToken = sourceCode.getLastToken(node, isNotSemicolonToken);
   const belongingNode =
-    lastToken && isClosingBraceToken(lastToken)
-      ? sourceCode.getNodeByRangeIndex(lastToken.range[0])
-      : null;
+    lastToken && isClosingBraceToken(lastToken) ? nodeAt(node, lastToken.range[0]) : null;
   return (
     !!belongingNode &&
     (belongingNode.type === 'BlockStatement' || belongingNode.type === 'SwitchStatement')
