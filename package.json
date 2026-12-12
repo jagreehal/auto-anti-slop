@@ -1,6 +1,6 @@
 {
   "name": "auto-anti-slop",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "description": "Oxlint preset that catches AI-agent slop: strict type safety, complexity limits, faked tests, anti-slop rules, and lint hooks for Claude Code, Codex, Cursor, GitHub Copilot and Gemini CLI.",
   "keywords": [
     "agents",

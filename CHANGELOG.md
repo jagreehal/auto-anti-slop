@@ -1,5 +1,17 @@
 # auto-anti-slop
 
+## 0.3.0
+
+### Minor Changes
+
+- 72a8ace: - Add four rules, on by default, for code and tests that only look finished: `no-placeholder-implementation`, `no-silent-fallback`, `no-tautological-assertion` and `no-test-env-branch`.
+  - Add `npx auto-anti-slop --integrity`, a CI check that a branch keeps its lint rules, limits, ignore patterns and baseline as strict as they were.
+  - The agent hook lints files the branch has committed, as well as uncommitted changes.
+- 2b71662: - Add `no-fixed-sleep`, `no-flake-masking` and `no-elapsed-time-bound`, on by default, for tests that sleep, retry or time themselves to pass.
+  - `no-runtime-typeof` allows `typeof` inside type guards.
+  - Setup adds the lint hook for GitHub Copilot and Gemini CLI.
+  - Add `npx auto-anti-slop --doctor` to check versions, config, hooks and CI.
+
 ## 0.2.1
 
 ### Patch Changes
