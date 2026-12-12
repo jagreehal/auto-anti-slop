@@ -1,5 +1,11 @@
 # auto-anti-slop
 
+## 0.3.1
+
+### Patch Changes
+
+- 22fdfa8: `require-readable-spacing` checks files that contain `declare global { … }`.
+
 ## 0.3.0
 
 ### Minor Changes
