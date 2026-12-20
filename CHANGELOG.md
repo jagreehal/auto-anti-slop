@@ -1,5 +1,11 @@
 # auto-anti-slop
 
+## 0.3.2
+
+### Patch Changes
+
+- bb56ae3: Update eslint-plugin-sonarjs to 4.2.3 and test with the stable tsrs 7.1. Install `tsrs@^7.1.0`; `--doctor` accepts any compatible 7.x release.
+
 ## 0.3.1
 
 ### Patch Changes
