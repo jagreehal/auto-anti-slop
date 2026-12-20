@@ -11,14 +11,13 @@ or Gemini CLI before the agent finishes its turn.
 Requires Node.js 24 or later. In the project root:
 
 ```sh
-npm install -D auto-anti-slop oxlint@^1.94.0 tsrs@7.1.0-beta.tsrs4
+npm install -D auto-anti-slop oxlint@^1.94.0 tsrs@^7.1.0
 npx auto-anti-slop
 npx oxlint
 ```
 
-`tsrs` runs the type-aware rules. It has only beta releases, so pin the
-version shown. With pnpm, run `pnpm add -D` and `pnpm exec auto-anti-slop`;
-with Yarn, `yarn add -D` and `yarn auto-anti-slop`.
+`tsrs` runs the type-aware rules. With pnpm, run `pnpm add -D` and
+`pnpm exec auto-anti-slop`; with Yarn, `yarn add -D` and `yarn auto-anti-slop`.
 
 `npx auto-anti-slop` sets the project up:
 
@@ -136,7 +135,7 @@ Run the integrity check on pull requests to catch a branch that loosens its own
 lint rules:
 
 ```yaml
-- uses: actions/checkout@v4
+- uses: actions/checkout@v7
   with:
     fetch-depth: 0 # the check needs the branch's history
 # ...install dependencies, then:

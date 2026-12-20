@@ -2,7 +2,8 @@
   "function-name": {
     "defaultOptions": [
       {
-        "format": "^[_a-z][a-zA-Z0-9]*$"
+        "format": "^[_a-z][a-zA-Z0-9]*$",
+        "ignoreCallArgumentKeys": false
       }
     ],
     "schema": {
@@ -15,6 +16,9 @@
           "properties": {
             "format": {
               "type": "string"
+            },
+            "ignoreCallArgumentKeys": {
+              "type": "boolean"
             }
           },
           "additionalProperties": false
@@ -218,6 +222,9 @@
         }
       ]
     }
+  },
+  "links-identical-texts-different-targets": {
+    "defaultOptions": []
   },
   "no-redundant-parentheses": {
     "defaultOptions": [],

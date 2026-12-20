@@ -55,18 +55,18 @@ function checkOxlint() {
 
 function checkTsrs() {
   const version = installed('tsrs');
-  const tested = own.devDependencies.tsrs;
+  const range = own.devDependencies.tsrs;
 
   if (version === undefined) {
     return [
       'fail',
-      `tsrs isn't installed, so type-aware rules can't run: npm install -D tsrs@${tested}`,
+      `tsrs isn't installed, so type-aware rules can't run: npm install -D tsrs@${range}`,
     ];
   }
 
-  return version === tested
+  return inCaretRange(version, range)
     ? ['pass', `tsrs ${version}`]
-    : ['warn', `tsrs ${version}: the preset is tested with ${tested}, and tsrs has only betas`];
+    : ['warn', `tsrs ${version}: the preset is tested with ${range}`];
 }
 
 function checkVersions() {
