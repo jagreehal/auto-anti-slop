@@ -511,6 +511,7 @@ export default defineConfig({
 
     // Deep modules with narrow interfaces.
     'anti-slop/no-exposed-mutable-field': 'error',
+    'anti-slop/no-imported-schema-inference': 'error',
 
     // Code and tests that only look finished.
     'anti-slop/no-elapsed-time-bound': 'error',
