@@ -200,10 +200,11 @@ real types.
 
 **Leaky modules.** A deep module hides a lot behind a narrow interface.
 
-| Rule                                                                           | Flags                                                      |
-| ------------------------------------------------------------------------------ | ---------------------------------------------------------- |
-| [`anti-slop/no-exposed-mutable-field`](docs/rules/no-exposed-mutable-field.md) | Publicly writable state on a class that keeps some private |
-| [`anti-slop/no-export-all`](docs/rules/no-export-all.md)                       | `export *` from a relative path (opt-in)                   |
+| Rule                                                                                   | Flags                                                      |
+| -------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
+| [`anti-slop/no-exposed-mutable-field`](docs/rules/no-exposed-mutable-field.md)         | Publicly writable state on a class that keeps some private |
+| [`anti-slop/no-export-all`](docs/rules/no-export-all.md)                               | `export *` from a relative path (opt-in)                   |
+| [`anti-slop/no-imported-schema-inference`](docs/rules/no-imported-schema-inference.md) | `z.infer<typeof Schema>` on a schema from another module   |
 
 **Faked work.** Code and tests that look finished but aren't.
 
