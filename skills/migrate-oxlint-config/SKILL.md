@@ -39,8 +39,8 @@ description: Adopt auto-anti-slop in an existing JavaScript or TypeScript projec
 3. If the rule fits the project, fix the findings until `oxlint .` passes, run
    the affected tests and type checks, and commit. For cycles and exposed
    fields, show the user a sketch of the modules before and after, then fix
-   related findings together. For `no-imported-schema-inference`, export the type
-   next to its schema, then update its importers in the same commit.
+   related findings together. For `no-imported-type-inference`, export the type
+   next to the value it comes from, then update its importers in the same commit.
 4. If it doesn't fit, set the rule to `'off'` in the project config with a
    comment giving the reason, scoped to the files that need it where possible.
    Flag rules the team requires for maintainer review.
