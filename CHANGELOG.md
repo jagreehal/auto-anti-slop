@@ -1,5 +1,11 @@
 # auto-anti-slop
 
+## 0.4.0
+
+### Minor Changes
+
+- cc6e7ce: Add `no-imported-type-inference`, on by default: export a type from the file that owns its function, constant or schema, and import it where you use it.
+
 ## 0.3.2
 
 ### Patch Changes
