@@ -4,7 +4,7 @@ import { noExportAllRule } from '../rules/no-export-all.js';
 import { noExposedMutableFieldRule } from '../rules/no-exposed-mutable-field.js';
 import { noFixedSleepRule } from '../rules/no-fixed-sleep.js';
 import { noFlakeMaskingRule } from '../rules/no-flake-masking.js';
-import { noImportedSchemaInferenceRule } from '../rules/no-imported-schema-inference.js';
+import { noImportedTypeInferenceRule } from '../rules/no-imported-type-inference.js';
 import { noPlaceholderImplementationRule } from '../rules/no-placeholder-implementation.js';
 import { noSilentFallbackRule } from '../rules/no-silent-fallback.js';
 import { noTautologicalAssertionRule } from '../rules/no-tautological-assertion.js';
@@ -39,7 +39,7 @@ export default {
     'no-exposed-mutable-field': noExposedMutableFieldRule,
     'no-fixed-sleep': noFixedSleepRule,
     'no-flake-masking': noFlakeMaskingRule,
-    'no-imported-schema-inference': noImportedSchemaInferenceRule,
+    'no-imported-type-inference': noImportedTypeInferenceRule,
     'no-known-value-widening': noKnownValueWideningRule,
     'no-module-mocking': noModuleMockingRule,
     'no-object-parameters': noObjectParametersRule,
